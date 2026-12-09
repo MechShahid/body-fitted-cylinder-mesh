@@ -203,13 +203,11 @@ This expression allows the program to calculate the computational radial spacing
 
 The outer boundary is then determined by the number of radial points and the mapping:
 
+
 $$
-r_{\max}
-=
-R\exp\left[
-\left((N_j-1)\Delta\eta+a\right)^p-a^p
-\right]
+r_{\max} = R\exp\left[\left((N_j-1)\Delta\eta+a\right)^p-a^p\right]
 $$
+
 
 The outer radius is therefore an output of the selected configuration rather than an independently prescribed input.
 
@@ -223,13 +221,11 @@ $$
 
 Differentiating with respect to $\eta$:
 
+
 $$
-\boxed{
-\frac{dr}{d\eta}
-=
-r(\eta)p(\eta+a)^{p-1}
-}
+\frac{dr}{d\eta} = r(\eta)\,p(\eta+a)^{p-1}
 $$
+
 
 This derivative describes how physical radial spacing changes with the computational coordinate.
 
