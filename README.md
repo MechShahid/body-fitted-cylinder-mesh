@@ -1,189 +1,642 @@
-# Structured Body-Fitted Mesh Generation Around a Circular Cylinder
 
-**C++17 · Bash · Python · NumPy · Matplotlib · Linux/WSL**
+# Technical Report: Configuration-Driven Body-Fitted Cylinder Mesh Generator
 
-A small, reproducible scientific-computing project that generates a two-dimensional, structured **O-type body-fitted mesh** around a circular cylinder. Grid coordinates are constructed analytically in C++, exported as CSV, and plotted in Python. A Bash script connects configuration, compilation, execution, and plotting in a single workflow.
+## Abstract
 
-> **Project status:** Configuration-driven mesh generation and plotting have been exercised with the report-based 322 × 502 grid. Point-for-point agreement with the historical Fortran implementation has **not** yet been established.
+This project presents the implementation of a two-dimensional, structured, body-fitted O-grid around a circular cylinder using C++17.
 
-## Mesh visualization
+The mesh is generated through an analytical coordinate transformation from a uniform computational domain to the physical Cartesian domain. A nonlinear radial stretching function controls grid distribution while allowing the first radial spacing near the cylinder surface to be prescribed.
 
-The plots below were produced from the **same 322 × 502 grid**. All 502 radial rings and 322 angular lines are drawn in black; the close-ups change only the axis limits, not the numerical resolution. The quarter-circle panel is a **cropped view** of the full O-grid, not a separately generated quarter-domain mesh.
+The complete workflow integrates:
 
-**Full computational domain** (outer radius approximately 39.92):
+- C++17 for mesh generation and numerical calculations.
+- Bash scripting for compilation, execution, and automation.
+- Python, NumPy, and Matplotlib for scientific visualization.
+- An external configuration file for mesh parameters.
 
-![Full structured O-grid around a circular cylinder](figures/cylinder_mesh_full.png)
+The example configuration generates **161,644 mesh nodes (322 × 502)** with a cylinder radius of 0.5, first radial spacing of 0.002, and outer radius of approximately 39.9224.
 
-**Near-cylinder full-circle view** (−0.65 to 0.65 on each axis):
+The objective is to develop a reproducible scientific-computing workflow and reconstruct the analytical mesh described in the original *Body Fitted Mesh* report.
 
-![Full-circle near-cylinder view showing clustered body-fitted lines](figures/cylinder_mesh_near_wall.png)
+The implementation is operational. However, exact numerical agreement with the historical Fortran implementation has not yet been independently verified.
 
-**Near-cylinder quarter-circle view** (0 to 0.6 on each axis):
+---
 
-![Quarter-circle near-wall detail of the body-fitted cylinder mesh](figures/cylinder_mesh_quarter.png)
+## 1. Introduction
 
-## Sample configuration and result
+Structured body-fitted meshes are widely used in computational fluid dynamics (CFD) to represent curved boundaries while preserving a regular computational topology.
 
-| Quantity | Configuration / measured output |
-|---|---:|
-| Angular nodes (`Ni`) | 322 |
-| Radial nodes (`Nj`) | 502 |
-| Total nodes | 161,644 |
-| Cylinder radius, `R` | 0.5 |
-| Radial stretching coefficient, `a` | 0.10 |
-| Radial stretching exponent, `p` | 1.30 |
-| Target first radial spacing | 0.002 |
-| First radial spacing (reported) | 0.002 |
-| Outer radius (reported) | 39.9224049078 |
-| Jacobian range (reported) | −18354.0245173 to −1.0234419853 |
+For flow around a circular cylinder, an O-type structured grid provides a convenient representation of the computational domain.
 
-These figures are from the project's successful `mesh_run.log` output. The original source report specifies a 322 × 502 mesh with near-cylinder spacing 0.002 and stretching parameters `a = 0.1`, `p = 1.3`.
+The grid consists of:
 
-## Mathematical formulation
+- Circumferential lines surrounding the cylinder.
+- Radial lines extending from the cylinder surface toward the outer boundary.
+- A nonuniform physical radial distribution controlled through an analytical stretching function.
 
-The computational coordinates are uniform in `ξ` and `η`; their transformation to physical Cartesian coordinates is
+The physical grid is obtained by mapping a uniform computational mesh in the $(\xi,\eta)$ coordinate system into Cartesian coordinates $(x,y)$.
 
-\[
-\begin{aligned}
- r(\eta) &= R\exp\left[(\eta+a)^p-a^p\right],\\
- \theta_i &= 2\pi\xi_i,\qquad \xi_i=\frac{i}{N_i},\\
- x_{j,i} &= r(\eta_j)\cos\theta_i,\\
- y_{j,i} &= r(\eta_j)\sin\theta_i,\\
- \eta_j &= j\Delta\eta.
-\end{aligned}
-\]
+### 1.1 Objectives
 
-`i = 0, ..., Ni-1` and `j = 0, ..., Nj-1`. The angular endpoint is **not duplicated**: the first and last angular nodes are connected when plotting the rings.
+The principal objectives are:
 
-To prescribe the first radial spacing `s = r(Δη) - R`, the program computes
+1. Implement the analytical body-fitted coordinate transformation in C++17.
+2. Generate a structured O-grid with configurable mesh parameters.
+3. Prescribe the first radial spacing near the cylinder surface.
+4. Calculate selected analytical mesh metrics, including the Jacobian.
+5. Export mesh coordinates in CSV format.
+6. Automate compilation and execution using Bash.
+7. Generate full-domain and near-cylinder visualizations using Python.
 
-\[
-\Delta\eta = \left[\log\left(1+\frac{s}{R}\right)+a^p\right]^{1/p}-a.
-\]
+This project focuses on mesh generation and numerical geometry. It does not implement a CFD flow solver.
 
-This produces the specified spacing between radial rings `j=0` and `j=1`; the outer boundary is determined by the number of rings and radial mapping. It is not independently prescribed.
+---
 
-The radial derivative and signed Jacobian (using coordinate order `ξ, η`) are
+## 2. Mathematical Formulation
 
-\[
-\frac{dr}{d\eta}=r p(\eta+a)^{p-1},\qquad
-J=\frac{\partial(x,y)}{\partial(\xi,\eta)}=-2\pi r\frac{dr}{d\eta}.
-\]
+### 2.1 Coordinate Transformation
 
-The negative Jacobian is a consequence of this coordinate ordering, not by itself evidence of invalid cells. Validity still requires checking the mapping and mesh properties.
+The mesh is constructed using uniform computational coordinates $\xi$ and $\eta$.
 
-## Repository structure
+The transformation from computational coordinates to physical Cartesian coordinates is defined by:
 
-```text
-body-fitted-mesh-cpp/
-├── main.cpp                    # C++ mesh-generation program
-├── mesh.cfg                    # Input configuration
-├── run_mesh.sh                 # Bash build-and-run automation
-├── plot_mesh.py                # Python post-processing (three figures)
-├── README.md                   # Project overview
-├── REPORT.md                   # Detailed technical report
-├── .gitignore                  # Ignore generated artifacts
-└── figures/                    # Three selected, tracked mesh figures
-    ├── cylinder_mesh_full.png
-    ├── cylinder_mesh_near_wall.png
-    └── cylinder_mesh_quarter.png
-```
+$$
+r(\eta)=R\exp\left[(\eta+a)^p-a^p\right]
+$$
 
-In the current working version, the mesh CSV, run log, and newly generated PNGs are written to the **project root**. The `figures/` folder holds selected copies of the final plots for GitHub documentation. To update the published figures, copy the regenerated PNGs into `figures/`.
+$$
+x(\xi,\eta)=r(\eta)\cos(2\pi\xi)
+$$
 
-## Requirements
+$$
+y(\xi,\eta)=r(\eta)\sin(2\pi\xi)
+$$
 
-- Linux or WSL Ubuntu with Bash
-- C++17 compiler (`g++`)
-- Python 3 with `numpy` and `matplotlib`
+where:
 
-Example environment setup (if not already installed):
+| Parameter | Description |
+|---|---|
+| $R$ | Cylinder radius |
+| $\xi$ | Circumferential computational coordinate |
+| $\eta$ | Radial computational coordinate |
+| $a$ | Radial stretching parameter |
+| $p$ | Radial stretching exponent |
+| $r(\eta)$ | Physical radial position |
 
-```bash
-python3 -m venv .venv
-./.venv/bin/python -m pip install numpy matplotlib
-```
+At the cylinder surface:
 
-## Configuration
+$$
+\eta=0
+$$
 
-`mesh.cfg`:
+Therefore:
+
+$$
+r(0)=R\exp(a^p-a^p)=R
+$$
+
+This confirms that the inner computational boundary maps to the cylinder surface.
+
+### 2.2 Computational Grid Distribution
+
+A uniform distribution is used in the computational domain.
+
+For the circumferential direction:
+
+$$
+\xi_i=\frac{i}{N_i}
+$$
+
+where:
+
+$$
+i=0,1,\ldots,N_i-1
+$$
+
+For the radial direction:
+
+$$
+\eta_j=j\Delta\eta
+$$
+
+where:
+
+$$
+j=0,1,\ldots,N_j-1
+$$
+
+The physical coordinates of each mesh node are:
+
+$$
+x_{j,i}=r(\eta_j)\cos(2\pi\xi_i)
+$$
+
+$$
+y_{j,i}=r(\eta_j)\sin(2\pi\xi_i)
+$$
+
+The angular endpoint $\xi=1$ is excluded because it corresponds to the same physical position as $\xi=0$.
+
+Therefore, the first and last angular indices are connected periodically without duplicating a mesh node.
+
+The mesh contains:
+
+$$
+N_{\mathrm{total}}=N_iN_j
+$$
+
+For the selected configuration:
+
+$$
+N_{\mathrm{total}}=322\times502=161644
+$$
+
+### 2.3 Determination of Radial Computational Spacing
+
+The physical radial spacing is controlled through the analytical stretching transformation.
+
+The desired first radial spacing is defined as:
+
+$$
+s=r(\Delta\eta)-R
+$$
+
+Substituting the radial transformation:
+
+$$
+R+s=R\exp\left[(\Delta\eta+a)^p-a^p\right]
+$$
+
+Dividing by $R$:
+
+$$
+1+\frac{s}{R}
+=\exp\left[(\Delta\eta+a)^p-a^p\right]
+$$
+
+Taking the natural logarithm:
+
+$$
+\ln\left(1+\frac{s}{R}\right)
+=(\Delta\eta+a)^p-a^p
+$$
+
+Rearranging gives:
+
+$$
+(\Delta\eta+a)^p
+=\ln\left(1+\frac{s}{R}\right)+a^p
+$$
+
+Thus:
+
+$$
+\boxed{
+\Delta\eta=
+\left[
+\ln\left(1+\frac{s}{R}\right)+a^p
+\right]^{1/p}-a
+}
+$$
+
+This expression allows the program to calculate the computational radial spacing directly from the prescribed physical first spacing.
+
+The outer boundary is then determined by the number of radial points and the mapping:
+
+$$
+r_{\max}
+=
+R\exp\left[
+\left((N_j-1)\Delta\eta+a\right)^p-a^p
+\right]
+$$
+
+The outer radius is therefore an output of the selected configuration rather than an independently prescribed input.
+
+### 2.4 Radial Stretching and Derivative
+
+The radial coordinate transformation is:
+
+$$
+r(\eta)=R\exp\left[(\eta+a)^p-a^p\right]
+$$
+
+Differentiating with respect to $\eta$:
+
+$$
+\boxed{
+\frac{dr}{d\eta}
+=
+r(\eta)p(\eta+a)^{p-1}
+}
+$$
+
+This derivative describes how physical radial spacing changes with the computational coordinate.
+
+For the selected parameters, the radial grid spacing increases away from the cylinder, providing a finer distribution close to the surface and a coarser distribution farther away.
+
+### 2.5 Coordinate Metrics
+
+The coordinate transformation is:
+
+$$
+x=r(\eta)\cos(2\pi\xi)
+$$
+
+$$
+y=r(\eta)\sin(2\pi\xi)
+$$
+
+The derivatives with respect to the circumferential computational coordinate are:
+
+$$
+x_{\xi}=-2\pi r\sin(2\pi\xi)
+$$
+
+$$
+y_{\xi}=2\pi r\cos(2\pi\xi)
+$$
+
+The derivatives with respect to the radial computational coordinate are:
+
+$$
+x_{\eta}=\frac{dr}{d\eta}\cos(2\pi\xi)
+$$
+
+$$
+y_{\eta}=\frac{dr}{d\eta}\sin(2\pi\xi)
+$$
+
+These derivatives are important for numerical methods formulated in generalized curvilinear coordinates.
+
+### 2.6 Jacobian of the Transformation
+
+Using the computational coordinate order $(\xi,\eta)$, the signed Jacobian is:
+
+$$
+J=
+\frac{\partial(x,y)}{\partial(\xi,\eta)}
+$$
+
+Expanding the determinant:
+
+$$
+J=x_{\xi}y_{\eta}-x_{\eta}y_{\xi}
+$$
+
+Substituting the coordinate derivatives:
+
+$$
+J=
+-2\pi r\frac{dr}{d\eta}
+\left[
+\sin^2(2\pi\xi)+\cos^2(2\pi\xi)
+\right]
+$$
+
+Using the trigonometric identity:
+
+$$
+\sin^2\theta+\cos^2\theta=1
+$$
+
+The final expression becomes:
+
+$$
+\boxed{
+J=-2\pi r\frac{dr}{d\eta}
+}
+$$
+
+The negative sign results from the selected computational coordinate ordering.
+
+For positive $R$, $a$, and $p$, the analytical radial mapping is monotonically increasing in the considered domain. Consequently, the Jacobian maintains the same negative sign.
+
+A negative signed Jacobian does not, by itself, indicate an invalid mesh. Mesh validity must also be assessed through coordinate consistency, non-degeneracy, cell geometry, and appropriate numerical quality measures.
+
+---
+
+## 3. Numerical Implementation
+
+### 3.1 C++17 Mesh Generator
+
+The mesh-generation algorithm is implemented in `main.cpp`.
+
+The program performs the following operations:
+
+1. Reads the configuration filename from the command line.
+2. Opens the input file using `std::ifstream`.
+3. Extracts mesh parameters from the configuration file.
+4. Converts parameter values into integer and floating-point variables.
+5. Computes the radial computational spacing.
+6. Generates circumferential and radial grid coordinates.
+7. Calculates the analytical Jacobian along each radial ring.
+8. Exports Cartesian mesh coordinates.
+9. Reports selected geometric properties.
+
+The implementation uses the C++ standard library and does not require external numerical libraries.
+
+### 3.2 Mesh Configuration
+
+Mesh parameters are stored externally in `mesh.cfg`.
+
+The example configuration is:
 
 ```ini
-# Cylinder mesh input parameters
 Ni = 322
 Nj = 502
+
 radius = 0.5
 a = 0.10
 p = 1.30
+
 first_radial_spacing = 0.002
 ```
 
-The current C++ parser expects **whitespace-delimited** `key = value` lines, including spaces around `=`. It requires the six keys above. It is not intended as a fully general INI parser.
+This separation allows mesh resolution and stretching parameters to be changed without modifying the C++ source code.
 
-## Run
+### 3.3 Mesh Indexing and Output
 
-From the repository directory:
+The program uses nested loops over radial and circumferential coordinates.
+
+The radial index is the outer loop, and the angular index is the inner loop.
+
+A corresponding flattened array index is:
+
+$$
+k=jN_i+i
+$$
+
+The exported CSV file contains four columns:
+
+```text
+i,j,x,y
+```
+
+Each row represents one mesh node.
+
+The streamlined implementation writes coordinates directly to the CSV file using high-precision floating-point output.
+
+---
+
+## 4. Automation and Software Workflow
+
+### 4.1 Bash Automation
+
+The Bash script `run_mesh.sh` automates the workflow.
+
+Its responsibilities are:
+
+- Verify that the input configuration file exists.
+- Compile the C++ source code.
+- Execute the mesh generator.
+- Save the program's output in a log file.
+- Run the Python visualization script.
+
+The workflow is executed using:
 
 ```bash
-chmod +x run_mesh.sh
 ./run_mesh.sh mesh.cfg
 ```
 
-The script checks whether the supplied configuration file exists, compiles `main.cpp` with `g++ -std=c++17 -Wall -Wextra`, runs the executable with the configuration filename, and invokes the project's Python plot script through `./.venv/bin/python`.
-
-If Python has already been set up and only plots are needed:
+The Python virtual environment is accessed directly through:
 
 ```bash
 ./.venv/bin/python plot_mesh.py
 ```
 
-### Outputs
+This removes the need to manually activate the Python environment before each automated run.
 
-- `cylinder_mesh.csv`: columns `i,j,x,y`; 161,644 data rows for the example above
-- `mesh_run.log`: run summary (mesh size, spacing, outer radius, signed Jacobian range)
-- `cylinder_mesh_full.png`: full domain
-- `cylinder_mesh_near_wall.png`: full-circle close-up
-- `cylinder_mesh_quarter.png`: quarter-circle cropped close-up
+### 4.2 Python Post-Processing
 
-All three figures are **full-resolution line plots**. They draw every ring and angular line; differences arise only from axis limits. Dense lines can visually merge at full-domain scale. Images are black on white, without node scatter markers.
+Python is used for mesh visualization.
 
-## Refresh the figures used in this README
+The workflow uses:
 
-After regenerating the images, update the tracked portfolio figures:
+- NumPy to import and organize mesh coordinates.
+- Matplotlib to render the computational grid.
+- PNG files to store the resulting figures.
 
-```bash
-mkdir -p figures
-cp cylinder_mesh_full.png cylinder_mesh_near_wall.png cylinder_mesh_quarter.png figures/
+The dimensions of the mesh are detected from the CSV indices.
+
+The imported coordinate arrays are reshaped into:
+
+$$
+(N_j,N_i)=(502,322)
+$$
+
+Every circumferential and radial grid line is included in the visualizations.
+
+Black grid lines on a white background are used to improve readability and consistency with the original mesh report.
+
+---
+
+## 5. Mesh Visualization
+
+Three visualization views are generated from the same complete mesh.
+
+The differences between the figures are limited to the axis ranges and viewing region. The underlying mesh coordinates remain unchanged.
+
+### 5.1 Full Computational Domain
+
+![Full computational domain](figures/cylinder_mesh_full.png)
+
+**Figure 1.** Complete two-dimensional body-fitted O-grid around a circular cylinder. The computational domain extends to an outer radius of approximately 39.92.
+
+The full-domain visualization shows the overall circular topology and radial grid distribution.
+
+Because the physical radial spacing is much smaller near the cylinder, grid lines become visually dense in the central region.
+
+### 5.2 Near-Cylinder Full-Circle View
+
+![Near-cylinder full-circle mesh](figures/cylinder_mesh_near_wall.png)
+
+**Figure 2.** Full-circle close-up around the cylinder surface, using axis limits from -0.65 to 0.65 in both Cartesian directions.
+
+This visualization highlights the concentration of grid lines near the cylinder boundary.
+
+### 5.3 Quarter-Circle Close-Up
+
+![Quarter-circle near-cylinder mesh](figures/cylinder_mesh_quarter.png)
+
+**Figure 3.** First-quadrant near-cylinder detail, using axis limits from 0 to 0.6 in both Cartesian directions.
+
+This view provides a clearer representation of near-wall radial layers and circumferential grid distribution.
+
+The quarter-circle image is a cropped visualization of the complete O-grid, not a separately generated quarter-sector computational mesh.
+
+---
+
+## 6. Numerical Results
+
+### 6.1 Input Parameters
+
+| Parameter | Value |
+|---|---:|
+| Angular mesh points, $N_i$ | 322 |
+| Radial mesh points, $N_j$ | 502 |
+| Cylinder radius, $R$ | 0.5 |
+| Stretching parameter, $a$ | 0.10 |
+| Stretching exponent, $p$ | 1.30 |
+| Prescribed first radial spacing, $s$ | 0.002 |
+
+### 6.2 Generated Mesh Properties
+
+The successful program execution produced:
+
+| Quantity | Result |
+|---|---:|
+| Total mesh nodes | 161,644 |
+| Cylinder radius | 0.5 |
+| First radial spacing | 0.002 |
+| Outer boundary radius | 39.9224049078 |
+| Minimum reported signed Jacobian | -18354.0245173 |
+| Maximum reported signed Jacobian | -1.0234419853 |
+
+The program generated the following output:
+
+```text
+Mesh generation completed
+Ni = 322
+Nj = 502
+Total points = 161644
+Cylinder radius = 0.5
+First radial spacing = 0.002
+Outer radius = 39.9224049078
+Jacobian range = -18354.0245173 to -1.0234419853
+Output: cylinder_mesh.csv
 ```
 
-The repository `.gitignore` excludes generated root-level PNGs and CSV outputs, while keeping these selected `figures/` copies.
+The calculated outer radius is consistent with the approximate outer-domain extent shown in the original mesh report.
 
-## Reproducibility checks
+The reported first radial spacing matches the prescribed value.
 
-For the sample case:
+---
 
-```bash
-wc -l cylinder_mesh.csv  # Expected: 161645 (one header + 161644 data rows)
-cat mesh_run.log
-```
+## 7. Verification and Validation
 
-The logged results agree with the requested node count and first radial spacing. The computed outer radius is approximately 39.92. A comprehensive numerical grid-quality assessment, independent comparison with reference Fortran coordinates, and flow-solver validation are **not** claimed.
+### 7.1 Completed Checks
 
-## Scope and limitations
+The following checks were completed during development:
 
-- **Included:** analytic structured mesh generation; configuration-file input; C++ CSV output; signed Jacobian diagnostic; Bash orchestration; Python full and close-up visualizations.
-- **Not included:** flow/heat-transfer solver, boundary-condition discretization, mesh-quality metrics such as minimum cell angle or scaled Jacobian, VTK/CGNS export, parallelization, automated regression-test suite.
-- **Known parser limitation:** simple `key = value` format; strict handling of duplicates, unknown keys, in-line comments, trailing tokens, and non-finite numeric values can be improved.
-- **Reproduction caveat:** the provided mesh report and separately discussed historic Fortran settings are not known to be identical. Direct coordinate comparison is required before claiming exact reproduction of the legacy code.
+- Successful compilation and execution of the C++17 program.
+- Successful reading of external configuration parameters.
+- Correct reported mesh dimensions of 322 × 502.
+- Correct total node count of 161,644.
+- Reported first radial spacing equal to 0.002.
+- Computed outer radius consistent with the intended domain extent.
+- Analytical Jacobian evaluation during mesh generation.
+- Successful CSV import into Python.
+- Correct detection of mesh dimensions using NumPy.
+- Successful generation of three mesh visualizations.
 
-For technical details and suggested verification tests, see [REPORT.md](REPORT.md).
+The generated mesh visually exhibits the expected structured O-grid topology and near-cylinder refinement.
 
-## Next steps
+### 7.2 Additional Verification Required
 
-1. Compare generated coordinates point by point against the original Fortran output, including angular ordering and boundary indexing.
-2. Add automated checks for spacing, number of nodes, finite coordinates, and mesh orientation.
-3. Export solver-compatible mesh format and connect to a basic discretized PDE solver.
+Before using the mesh in a validated numerical solver, further checks are recommended:
 
-## Origin
+1. Verify all exported coordinates are finite.
+2. Check radial monotonicity at every circumferential location.
+3. Confirm the cylinder boundary radius at all inner-boundary nodes.
+4. Verify the first radial spacing directly from exported coordinates.
+5. Check periodic connectivity at the circumferential boundary.
+6. Calculate discrete cell areas and detect any degenerate cells.
+7. Evaluate cell aspect ratios, skewness, and orthogonality.
+8. Compare generated coordinates with the original Fortran implementation.
 
-The mapping and target mesh parameters are based on the user's original **“Body Fitted Mesh”** report. This repository implements and automates that analytic mesh-generation approach; it does not claim a new mesh-generation method.
+These checks are future verification tasks and are not claimed as completed within the current implementation.
+
+---
+
+## 8. Discussion
+
+The project demonstrates how an analytical mesh transformation can be integrated into a configuration-driven scientific-computing application.
+
+### 8.1 Radial Stretching
+
+The nonlinear radial transformation enables the grid to remain concentrated near the cylinder surface while spacing increases with radial distance.
+
+The stretching parameters $a$ and $p$ influence this distribution.
+
+By prescribing the first radial spacing, the computational spacing can be calculated analytically rather than selected through repeated trial and error.
+
+### 8.2 Structured Mesh Topology
+
+The resulting O-type grid has a regular computational indexing structure.
+
+Its periodic circumferential coordinate and radial organization make it suitable as a starting point for studying generalized curvilinear coordinates and structured-grid numerical methods.
+
+However, numerical suitability for a particular CFD problem requires additional mesh-quality assessment and solver-specific considerations.
+
+### 8.3 Reproducibility
+
+A central software-engineering improvement is the separation of configuration, computation, execution, and visualization.
+
+The configuration file defines the mesh case.
+
+C++ performs the numerical calculations.
+
+Bash controls compilation and program execution.
+
+Python provides independent post-processing.
+
+This structure supports repeatable runs and can be extended to different grid resolutions and parameter studies.
+
+---
+
+## 9. Current Limitations
+
+The current implementation has several limitations:
+
+- The configuration parser supports a simple `key = value` format and is not a fully general input parser.
+- The mesh output contains node coordinates but not explicit cell connectivity.
+- The coordinate system is specialized to circular-cylinder O-grid geometry.
+- Mesh-quality metrics such as cell skewness and aspect ratio are not fully evaluated in the streamlined generator.
+- Exact point-by-point equivalence with the original Fortran implementation has not been demonstrated.
+- No fluid-flow or heat-transfer equations are solved.
+
+These limitations define the scope of the present project rather than representing completed numerical validations.
+
+---
+
+## 10. Conclusions
+
+A structured, two-dimensional body-fitted cylinder mesh generator has been implemented using C++17, with configuration-driven parameters and automated Python visualization.
+
+The implementation successfully generated a 322 × 502 O-grid containing 161,644 nodes.
+
+The example mesh has a cylinder radius of 0.5, prescribed first radial spacing of 0.002, and calculated outer radius of approximately 39.9224.
+
+The project demonstrates:
+
+- Analytical coordinate transformation.
+- Controlled radial mesh stretching.
+- Structured computational indexing.
+- Analytical coordinate metrics.
+- Configuration-file input.
+- C++ numerical implementation.
+- Bash workflow automation.
+- Python-based scientific visualization.
+
+The resulting workflow provides a practical foundation for further work involving structured-grid geometry, mesh-quality verification, generalized coordinates, and numerical PDE solvers.
+
+### Future Work
+
+Potential extensions include:
+
+- Independent mesh-quality diagnostics.
+- Point-by-point comparison with the historical Fortran grid.
+- Grid refinement and sensitivity studies.
+- Export of cell-connectivity information.
+- Integration with a numerical flow or heat-transfer solver.
+
+---
+
+## Reference and Provenance
+
+**Primary source:** *Body Fitted Mesh*, original project report supplied by the author.
+
+The source report provides the analytical radial mapping, recommended stretching parameters, mesh dimensions, and first radial spacing used as the basis for this implementation.
+
+The present project reconstructs the analytical geometry and implements a separate C++17 workflow. Exact agreement with the historical Fortran source code has not been independently established.
